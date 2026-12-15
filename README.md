@@ -115,6 +115,9 @@ git clone https://github.com/opensetlabs/openset-llm && cd openset-llm
 `./start` does all of it in one go and opens the chat page. Docker, Windows (WSL2), cloud VMs and prebuilt
 binaries: [docs/install.md](docs/install.md). Running it as a service: [docs/deployment.md](docs/deployment.md).
 
+`./serve` defaults to one thread per physical core available to the process, up to `nproc`. If Linux doesn't
+expose the core layout, it uses `nproc`. The startup line shows the count. Use `./serve --threads N` to override it.
+
 <p align="center"><img src="docs/chat-page.png" width="640" alt="The chat page"></p>
 
 The chat page is experimental, and its very first reply takes several seconds to begin.
