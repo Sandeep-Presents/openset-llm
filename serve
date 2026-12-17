@@ -26,7 +26,29 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PREFIX=${OPENSET_LLM_HOME:-$HOME/.openset-llm}
-HOST=127.0.0.1; PORT=8080; CTX=; THREADS=$(nproc); SPEC=1; SPEC_FORCE=0; X1=1; MULTI=0; THINK=off; EXTRA=(); ADAPT=0; DEPTH=; FL128=0; KV8=0; KVQ=0; RESUME=1; WEBUI=1; MODEL_ID=${OPENSET_LLM_MODEL:-}
+_detect_threads() {
+  local logical phys=
+  logical=$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 1)
+  case $(uname -s 2>/dev/null) in
+    Darwin)
+      phys=$(sysctl -n hw.physicalcpu 2>/dev/null || true)
+      ;;
+    *)
+      if command -v lscpu >/dev/null 2>&1; then
+        phys=$(lscpu -p=CORE,SOCKET 2>/dev/null | awk -F, '!/^#/ && NF>=2 {seen[$1 ":" $2]=1} END{if (length(seen)>0) print length(seen)}')
+      fi
+      if [ -z "$phys" ] && [ -r /proc/cpuinfo ]; then
+        phys=$(awk -F: '/^physical id/{p=$2} /^core id/{c=$2; if (p!="") seen[p ":" c]=1} END{if (length(seen)>0) print length(seen)}' /proc/cpuinfo 2>/dev/null || true)
+      fi
+      ;;
+  esac
+  case $phys in ''|*[!0-9]*|0) phys=$logical ;; esac
+  [ "$phys" -gt "$logical" ] && phys=$logical
+  PHYS_CORES=$phys
+  LOGICAL_CORES=$logical
+}
+_detect_threads
+HOST=127.0.0.1; PORT=8080; CTX=; THREADS=$PHYS_CORES; SPEC=1; SPEC_FORCE=0; X1=1; MULTI=0; THINK=off; EXTRA=(); ADAPT=0; DEPTH=; FL128=0; KV8=0; KVQ=0; RESUME=1; WEBUI=1; MODEL_ID=${OPENSET_LLM_MODEL:-}
 while [ $# -gt 0 ]; do
   case $1 in
     --host|--port|--ctx|--threads|--multi|--spec-depth|--model) [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; } ;;&
@@ -231,6 +253,9 @@ SHOW=$HOST
 case $HOST in 0.0.0.0) SHOW=127.0.0.1 ;; ::) SHOW=::1 ;; esac
 case $SHOW in *:*) SHOW=[$SHOW] ;; esac
 BIND=$HOST; case $BIND in *:*) BIND=[$BIND] ;; esac
+if [ "$THREADS" -gt "$PHYS_CORES" ]; then
+  echo "note: --threads $THREADS exceeds $PHYS_CORES physical core(s) ($LOGICAL_CORES logical); SMT contention can sharply reduce token throughput" >&2
+fi
 [ "$WEBUI" = 1 ] && echo "chat: open http://$SHOW:$PORT in a browser (the page answers once the model has loaded)" >&2
-echo "serving on http://$BIND:$PORT/v1 (model: $MODEL_ID, speculation: $SPECNAME, streams: $NP, ctx: $CTX_TOTAL, thinking: $THINK, resume: $([ "$RESUME" = 0 ] && echo off || { [ "$RESUME_MODE" = prefix ] && echo "on (shared prefix)" || echo on; }))" >&2
+echo "serving on http://$BIND:$PORT/v1 (model: $MODEL_ID, threads: $THREADS/$PHYS_CORES physical, speculation: $SPECNAME, streams: $NP, ctx: $CTX_TOTAL, thinking: $THINK, resume: $([ "$RESUME" = 0 ] && echo off || { [ "$RESUME_MODE" = prefix ] && echo "on (shared prefix)" || echo on; }))" >&2
 exec "$BIN/llama-server" "${args[@]}" "${EXTRA[@]}"
