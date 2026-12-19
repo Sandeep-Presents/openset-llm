@@ -140,8 +140,8 @@ PY=python3
 # GGUF tooling uses postponed annotations; fail with an actionable message
 # instead of surfacing a SyntaxError from the bundled reader on old Python.
 if [ "$MTP" = 1 ] && [ ! -f "$PREFIX/models/model.gguf" ]; then
-  python_version=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")' 2>/dev/null || true)
-  if [ -z "$python_version" ] || ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 7) else 1)' >/dev/null 2>&1; then
+  if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 7) else 1)' >/dev/null 2>&1; then
+    python_version=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)
     die "Python 3.7 or newer is required for MTP preparation (found ${python_version:-unknown}); install a newer python3 or rerun with --no-mtp"
   fi
 fi
